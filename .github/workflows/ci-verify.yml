@@ -110,19 +110,111 @@ jobs:
             cp .env.example .env
           fi
 
-      - name: Verify Shared JDK 21 & Run Firestore Emulator Rules + Android Unit Tests
+      - name: Start Firebase Auth & Firestore Emulators & Wait for Ready (8085 / 9099)
         run: |
           export JAVA_HOME="${{ steps.setup-java.outputs.path }}"
           export PATH="$JAVA_HOME/bin:$PATH"
-          export NODE_PATH="/tmp/ci-rules-deps/node_modules:$(npm root -g)"
           java -version
-          firebase emulators:exec --only auth,firestore --project demo-no-project \
-            "set -e; echo '=== Running Firestore Rules Tests ==='; FIRESTORE_EMULATOR_HOST=127.0.0.1:8085 node --test firestore.test.js; echo '=== Running Android Unit Tests ==='; gradle :app:testDebugUnitTest -Dorg.gradle.java.home=\"$JAVA_HOME\" --no-configuration-cache --console=plain --stacktrace"
+          firebase --version
+          nohup firebase emulators:start --only auth,firestore --project demo-no-project </dev/null > firebase-emulators.log 2>&1 &
+          EMULATOR_PID=$!
+          echo "EMULATOR_PID=$EMULATOR_PID" >> "$GITHUB_ENV"
+          node -e '
+            const net = require("node:net");
+            const checkPort = (port) => new Promise((resolve) => {
+              const s = net.connect({ host: "127.0.0.1", port }, () => { s.destroy(); resolve(true); });
+              s.on("error", () => { s.destroy(); resolve(false); });
+            });
+            (async () => {
+              for (let i = 0; i < 60; i++) {
+                const [fsReady, authReady] = await Promise.all([checkPort(8085), checkPort(9099)]);
+                if (fsReady && authReady) {
+                  console.log("Firebase Emulators READY on 127.0.0.1:8085 (Firestore) and 127.0.0.1:9099 (Auth)");
+                  process.exit(0);
+                }
+                await new Promise((r) => setTimeout(r, 1000));
+              }
+              console.error("Firebase Emulators failed to become ready within 60s");
+              process.exit(1);
+            })();
+          ' || (cat firebase-emulators.log || true; exit 1)
 
-      - name: Upload Android Unit Test Report on Failure
-        if: failure()
+      - name: Run Firestore Rules Tests (Separate Step)
+        id: firestore_tests
+        continue-on-error: true
+        run: |
+          export NODE_PATH="/tmp/ci-rules-deps/node_modules:$(npm root -g)"
+          export FIRESTORE_EMULATOR_HOST="127.0.0.1:8085"
+          export FIREBASE_AUTH_EMULATOR_HOST="127.0.0.1:9099"
+          node -v
+          node -e 'const net=require("node:net"); const s=net.connect(8085,"127.0.0.1",()=>{s.destroy(); console.log("Port 8085 verified OPEN");}); s.on("error",(e)=>{console.error("Port 8085 NOT ready:", e.message); process.exit(1);});'
+          set +e
+          node --test firestore.test.js
+          EXIT_CODE=$?
+          set -e
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          exit "$EXIT_CODE"
+
+      - name: Reset Emulator State & Debug Android JDK 21 / Gradle 9.3.1 / SDK Environment
+        if: always()
+        run: |
+          export JAVA_HOME="${{ steps.setup-java.outputs.path }}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          curl -sS -X DELETE "http://127.0.0.1:8085/emulator/v1/projects/demo-no-project/databases/(default)/documents" >/dev/null 2>&1 || true
+          echo "=== Java Runtime ==="
+          java -version
+          echo "=== Gradle Runtime ==="
+          gradle --version
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "=== Android SDK Platforms ($SDK_ROOT) ==="
+          ls -la "$SDK_ROOT/platforms" "$SDK_ROOT/build-tools" || true
+
+      - name: Run Android Unit Tests (Separate Step)
+        id: android_tests
+        continue-on-error: true
+        run: |
+          export JAVA_HOME="${{ steps.setup-java.outputs.path }}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          export FIRESTORE_EMULATOR_HOST="127.0.0.1:8085"
+          export FIREBASE_AUTH_EMULATOR_HOST="127.0.0.1:9099"
+          set +e
+          gradle :app:testDebugUnitTest -Dorg.gradle.java.home="$JAVA_HOME" --no-configuration-cache --console=plain --stacktrace
+          EXIT_CODE=$?
+          set -e
+          echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
+          exit "$EXIT_CODE"
+
+      - name: Stop Firebase Emulators
+        if: always()
+        run: |
+          if [ -n "${EMULATOR_PID:-}" ]; then
+            kill "$EMULATOR_PID" 2>/dev/null || true
+          fi
+          pkill -f "cloud-firestore-emulator|firebase-tools.*emulators" 2>/dev/null || true
+
+      - name: Upload Emulator Logs & Android Unit Test Report on Failure
+        if: ${{ steps.firestore_tests.outcome != 'success' || steps.android_tests.outcome != 'success' }}
         uses: actions/upload-artifact@v4
         with:
-          name: android-test-failure-report
-          path: app/build/reports/tests/testDebugUnitTest/
+          name: ci-failure-diagnostics
+          path: |
+            firebase-emulators.log
+            firestore-debug.log
+            app/build/reports/tests/testDebugUnitTest/
           if-no-files-found: ignore
+
+      - name: Enforce Independent Test Results (No Hidden Failures)
+        if: always()
+        run: |
+          FS_CODE="${{ steps.firestore_tests.outputs.exit_code || 'not-run' }}"
+          AD_CODE="${{ steps.android_tests.outputs.exit_code || 'not-run' }}"
+          echo "### Independent Verification Results" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Firestore Rules Tests: **${{ steps.firestore_tests.outcome }}** (exit code: $FS_CODE)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Android Unit Tests: **${{ steps.android_tests.outcome }}** (exit code: $AD_CODE)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Firestore Rules Tests: outcome=${{ steps.firestore_tests.outcome }}, exit_code=$FS_CODE"
+          echo "Android Unit Tests: outcome=${{ steps.android_tests.outcome }}, exit_code=$AD_CODE"
+          if [ "${{ steps.firestore_tests.outcome }}" != "success" ] || [ "${{ steps.android_tests.outcome }}" != "success" ]; then
+            echo "::error::One or more independent verification suites failed (Firestore=$FS_CODE, Android=$AD_CODE)."
+            exit 1
+          fi
+
