@@ -38,7 +38,7 @@ data object ProfileRoute
 data class WatchRoute(val videoId: String)
 
 @Serializable
-data object SearchRoute
+data class SearchRoute(val initialQuery: String = "")
 
 @Serializable
 data object NotificationsRoute

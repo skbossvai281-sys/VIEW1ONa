@@ -7,9 +7,11 @@ import {
   Eye,
   Film,
   Image as ImageIcon,
+  Loader2,
   Play,
   Plus,
   RefreshCw,
+  Search,
   UploadCloud,
   Video,
   X,
@@ -69,6 +71,8 @@ export const UploadSystem: React.FC<UploadSystemProps> = ({
   const [publishedSuccess, setPublishedSuccess] = useState<{ id: string; kind: 'image' | 'video' } | null>(null);
 
   const [feedItems, setFeedItems] = useState<FeedMediaItem[]>([]);
+  const [feedLoading, setFeedLoading] = useState(false);
+  const [feedSearchQuery, setFeedSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [feedLimit, setFeedLimit] = useState(24);
   const submitLockRef = useRef(false);
@@ -81,26 +85,48 @@ export const UploadSystem: React.FC<UploadSystemProps> = ({
   const thumbnailInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!isWebFirebaseConfigured()) return;
+    if (!isWebFirebaseConfigured()) {
+      setFeedLoading(false);
+      return;
+    }
     if (!currentUserUid) {
       setFeedItems([]);
+      setFeedLoading(false);
       setErrorMessage(null);
       return;
     }
+    setFeedLoading(true);
     const unsub = subscribePublicHomeFeed(
-      (items) => setFeedItems(items),
-      (errMsg) => setErrorMessage(errMsg),
+      (items) => {
+        setFeedItems(items);
+        setFeedLoading(false);
+      },
+      (errMsg) => {
+        setErrorMessage(errMsg);
+        setFeedLoading(false);
+      },
       feedLimit
     );
     return unsub;
   }, [currentUserUid, feedLimit]);
 
   const filteredFeedItems = useMemo(() => {
-    if (selectedCategory === 'All') return feedItems;
-    return feedItems.filter(
-      (item) => (item.category || '').toLowerCase() === selectedCategory.toLowerCase()
-    );
-  }, [feedItems, selectedCategory]);
+    const query = feedSearchQuery.trim().toLowerCase();
+    return feedItems.filter((item) => {
+      const matchesCategory =
+        selectedCategory === 'All' ||
+        (item.category || '').toLowerCase() === selectedCategory.toLowerCase();
+      if (!matchesCategory) return false;
+      if (!query) return true;
+      return (
+        (item.title || '').toLowerCase().includes(query) ||
+        (item.caption || '').toLowerCase().includes(query) ||
+        (item.authorName || '').toLowerCase().includes(query) ||
+        (item.category || '').toLowerCase().includes(query) ||
+        (item.hashtags || []).some((tag) => tag.toLowerCase().includes(query))
+      );
+    });
+  }, [feedItems, selectedCategory, feedSearchQuery]);
 
   // Preload upcoming feed thumbnails cleanly without touching video buffers
   useEffect(() => {
@@ -571,15 +597,39 @@ export const UploadSystem: React.FC<UploadSystemProps> = ({
       )}
 
       {/* Unified Home Feed (Clean YouTube-style cards — click opens Watch Screen) */}
-      {feedItems.length > 0 && (
+      {currentUserUid && isWebFirebaseConfigured() && (
         <div style={{ marginTop: '18px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
             <h2 className="typography-display" style={{ fontSize: '1.25rem' }}>
               Home Feed
             </h2>
             <span style={{ fontSize: '0.82rem', color: 'var(--color-text-light-gray)' }}>
-              {filteredFeedItems.length} item(s)
+              {feedLoading && feedItems.length === 0 ? 'Loading feed...' : `${filteredFeedItems.length} item(s)`}
             </span>
+          </div>
+
+          <div className="feed-search-row">
+            <div className="feed-search-input-wrap">
+              <Search size={16} className="feed-search-icon" aria-hidden="true" />
+              <input
+                type="search"
+                className="feed-search-input"
+                placeholder="Search videos, creators, captions, or #tags..."
+                aria-label="Search Home Feed"
+                value={feedSearchQuery}
+                onChange={(e) => setFeedSearchQuery(e.target.value)}
+              />
+              {feedSearchQuery.trim().length > 0 && (
+                <button
+                  type="button"
+                  className="feed-search-clear"
+                  onClick={() => setFeedSearchQuery('')}
+                  aria-label="Clear search query"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="feed-filter-row" role="tablist" aria-label="Filter feed by category">
@@ -597,7 +647,45 @@ export const UploadSystem: React.FC<UploadSystemProps> = ({
             ))}
           </div>
 
-          <div className="responsive-grid">
+          {feedLoading && feedItems.length === 0 ? (
+            <GlassCard className="feed-empty-card" style={{ padding: '30px', textAlign: 'center' }}>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', justifyContent: 'center' }}>
+                <Loader2 size={20} className="nova-spin" />
+                <span>Loading live NOVA Home Feed...</span>
+              </div>
+            </GlassCard>
+          ) : feedItems.length === 0 ? (
+            <GlassCard className="feed-empty-card" style={{ padding: '28px', textAlign: 'center' }}>
+              <h3 className="typography-display" style={{ fontSize: '1.05rem', marginBottom: '6px' }}>
+                No Videos or Posts Yet
+              </h3>
+              <p className="typography-subtitle" style={{ fontSize: '0.9rem', marginBottom: '14px' }}>
+                Be the first creator to publish a video or photo post to the live feed.
+              </p>
+              <GradientButton icon={<Plus size={16} />} onClick={() => setSheetOpen(true)}>
+                Upload First Post
+              </GradientButton>
+            </GlassCard>
+          ) : filteredFeedItems.length === 0 ? (
+            <GlassCard className="feed-empty-card" style={{ padding: '26px', textAlign: 'center' }}>
+              <h3 className="typography-display" style={{ fontSize: '1.02rem', marginBottom: '6px' }}>
+                No Matching Results
+              </h3>
+              <p className="typography-subtitle" style={{ fontSize: '0.88rem', marginBottom: '14px' }}>
+                No feed items match the active search query or category filter.
+              </p>
+              <GradientButton
+                variant="ghost"
+                onClick={() => {
+                  setSelectedCategory('All');
+                  setFeedSearchQuery('');
+                }}
+              >
+                Reset Filters
+              </GradientButton>
+            </GlassCard>
+          ) : (
+            <div className="responsive-grid">
             {filteredFeedItems.map((item) => {
               const isVideo = item.kind === 'video';
               const safeAvatar = toSafeMediaSrc(item.authorAvatarUrl);
@@ -733,7 +821,8 @@ export const UploadSystem: React.FC<UploadSystemProps> = ({
                 </GlassCard>
               );
             })}
-          </div>
+            </div>
+          )}
 
           {feedItems.length >= feedLimit && feedLimit < 100 && (
             <div style={{ display: 'flex', justifyContent: 'center', marginTop: '20px' }}>

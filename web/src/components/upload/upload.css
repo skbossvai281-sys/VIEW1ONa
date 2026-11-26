@@ -382,6 +382,57 @@
 }
 
 /* Watch Page & Home Feed Interactive Card */
+.feed-search-row {
+  margin-bottom: 12px;
+}
+
+.feed-search-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  max-width: 520px;
+}
+
+.feed-search-icon {
+  position: absolute;
+  left: 14px;
+  color: var(--color-text-light-gray);
+  pointer-events: none;
+}
+
+.feed-search-input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 38px 10px 40px;
+  border-radius: 9999px;
+  border: 1px solid var(--color-border-glass);
+  background: rgba(5, 5, 12, 0.56);
+  color: var(--color-text-white);
+  font-family: var(--font-body);
+  font-size: 0.9rem;
+}
+
+.feed-search-input:focus {
+  outline: none;
+  border-color: var(--color-secondary-electric);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22);
+}
+
+.feed-search-clear {
+  position: absolute;
+  right: 10px;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--color-text-white);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 .feed-filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -541,5 +592,16 @@
 :root[data-theme='light'] .neon-badge--blue {
   color: #1e40af;
   background: rgba(37, 99, 235, 0.12);
+}
+
+:root[data-theme='light'] .feed-search-input {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(15, 23, 42, 0.16);
+  color: #0f172a;
+}
+
+:root[data-theme='light'] .feed-search-clear {
+  background: rgba(15, 23, 42, 0.08);
+  color: #0f172a;
 }
 

@@ -180,6 +180,7 @@ fun SearchScreen(
     allVideos: List<Video>,
     allChannels: List<CreatorChannel>,
     recentSearches: List<String>,
+    initialQuery: String = "",
     onBack: () -> Unit,
     onSearchExecuted: (String) -> Unit,
     onClearHistory: () -> Unit,
@@ -187,8 +188,9 @@ fun SearchScreen(
     onCreatorClick: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var query by remember { mutableStateOf("") }
-    var submittedQuery by remember { mutableStateOf("") }
+    val normalizedInitial = remember(initialQuery) { initialQuery.trim().removePrefix("#") }
+    var query by remember(normalizedInitial) { mutableStateOf(normalizedInitial) }
+    var submittedQuery by remember(normalizedInitial) { mutableStateOf(normalizedInitial) }
 
     val activeQuery = submittedQuery.ifBlank { query }.trim()
 

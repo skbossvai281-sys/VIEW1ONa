@@ -179,4 +179,10 @@ test('Web TypeScript strict checks pass hygiene (vite-env types, explicit nullab
   assert.doesNotMatch(watchServiceSrc, /\bdeleteDoc\b/);
 });
 
-
+test('UploadSystem Home Feed provides live search, loading indicator, and empty/filter-reset states', () => {
+  assert.match(uploadSystemSrc, /feedSearchQuery/);
+  assert.match(uploadSystemSrc, /feedLoading/);
+  assert.match(uploadSystemSrc, /aria-label="Search Home Feed"/);
+  assert.match(uploadSystemSrc, /Loading live NOVA Home Feed\.\.\./);
+  assert.match(uploadSystemSrc, /Reset Filters/);
+});

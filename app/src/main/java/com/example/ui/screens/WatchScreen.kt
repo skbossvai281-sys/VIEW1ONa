@@ -112,7 +112,8 @@ fun WatchScreen(
     onRelatedVideoClick: (String) -> Unit,
     onToggleSubscribe: (CreatorChannel) -> Unit,
     onToggleSave: (String) -> Unit,
-    onPreviousVideoClick: (() -> Unit)? = null
+    onPreviousVideoClick: (() -> Unit)? = null,
+    onTagClick: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     val activity = context as? Activity
@@ -258,6 +259,7 @@ fun WatchScreen(
                 onReportComment = { target -> reportCommentTarget = target },
                 onRelatedVideoClick = onRelatedVideoClick,
                 onPreviousVideoClick = onPreviousVideoClick,
+                onTagClick = onTagClick,
                 onOpenEditVideo = if (video.ownerUid == currentUserId) {
                     { showEditVideoDialog = true }
                 } else {
@@ -360,6 +362,7 @@ fun WatchReadyContent(
     onPreviousVideoClick: (() -> Unit)? = null,
     onOpenEditVideo: (() -> Unit)? = null,
     onOpenDeleteVideo: (() -> Unit)? = null,
+    onTagClick: (String) -> Unit = {},
     playerSlot: (@Composable (Modifier) -> Unit)? = null
 ) {
     val context = LocalContext.current
@@ -533,10 +536,14 @@ fun WatchReadyContent(
                                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
                                                 video.tags.take(10).forEach { tag ->
-                                                    AssistChip(
-                                                        onClick = {},
-                                                        label = { Text("#${tag.removePrefix("#")}") }
-                                                    )
+                                                    val cleanTag = tag.trim().removePrefix("#")
+                                                    if (cleanTag.isNotEmpty()) {
+                                                        AssistChip(
+                                                            onClick = { onTagClick(cleanTag) },
+                                                            label = { Text("#$cleanTag") },
+                                                            modifier = Modifier.testTag("watch_tag_chip_$cleanTag")
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }

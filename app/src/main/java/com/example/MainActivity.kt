@@ -679,7 +679,7 @@ private fun UserView1onScaffold(
                         unreadNotifications = unreadNotifications,
                         avatarUrl = myProfile?.photoUrl ?: myChannel?.avatarUrl,
                         displayName = myProfile?.displayName ?: "V",
-                        onSearchClick = { navController.navigate(SearchRoute) },
+                        onSearchClick = { navController.navigate(SearchRoute()) },
                         onNotificationsClick = { navController.navigate(NotificationsRoute) },
                         onProfileClick = { navController.navigate(ProfileRoute) }
                     )
@@ -1060,15 +1060,18 @@ private fun UserView1onScaffold(
                                 hasPreviousWatch -> { { navController.popBackStack() } }
                                 previousFeedVideo != null -> { { navController.navigate(WatchRoute(previousFeedVideo.id)) } }
                                 else -> null
-                            }
+                            },
+                            onTagClick = { tag -> navController.navigate(SearchRoute(initialQuery = tag)) }
                         )
                     }
 
-                    composable<SearchRoute> {
+                    composable<SearchRoute> { entry ->
+                        val args = entry.toRoute<SearchRoute>()
                         SearchScreen(
                             allVideos = allPublicVideos,
                             allChannels = activeChannels,
                             recentSearches = myProfile?.recentSearches.orEmpty(),
+                            initialQuery = args.initialQuery,
                             onBack = { navController.popBackStack() },
                             onSearchExecuted = mainViewModel::addSearchHistory,
                             onClearHistory = mainViewModel::clearSearchHistory,

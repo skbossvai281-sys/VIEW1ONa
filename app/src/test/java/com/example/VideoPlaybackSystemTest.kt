@@ -35,6 +35,7 @@ import com.example.editor.Media3VideoNormalizer
 import com.example.editor.VideoTrackProfile
 import com.example.ui.components.View1onVideoPlayer
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.WatchReadyContent
 import com.example.ui.theme.View1onTheme
 import com.example.ui.viewmodel.FeedUiState
@@ -545,5 +546,114 @@ class VideoPlaybackSystemTest {
         composeRule.onNodeWithTag("watch_delete_video_button").assertIsDisplayed().performClick()
         assertTrue(editTriggered)
         assertTrue(deleteTriggered)
+    }
+
+    @Test
+    fun watchTagChipClick_invokesOnTagClickWithNormalizedTag() {
+        val clickedTags = mutableListOf<String>()
+        val taggedVideo = Video(
+            id = "v_tagged",
+            videoId = "v_tagged",
+            uid = "creator_1",
+            ownerUid = "creator_1",
+            creatorName = "Compose Creator",
+            title = "Kotlin Multiplatform Deep Dive",
+            videoUrl = "https://res.cloudinary.com/novacloud/video/upload/kmp.mp4",
+            category = "Tech",
+            tags = listOf("#compose", "media3")
+        )
+
+        composeRule.setContent {
+            View1onTheme(darkTheme = false) {
+                WatchReadyContent(
+                    video = taggedVideo,
+                    currentUserId = "viewer_1",
+                    actorName = "Viewer",
+                    actorAvatarUrl = null,
+                    creatorChannel = null,
+                    userReaction = null,
+                    comments = emptyList(),
+                    isSubscribed = false,
+                    isSaved = false,
+                    relatedVideos = emptyList(),
+                    isFullscreen = false,
+                    expandDescription = true,
+                    commentDraft = "",
+                    replyTarget = null,
+                    snackbarHostState = SnackbarHostState(),
+                    onBack = {},
+                    onToggleFullscreen = {},
+                    onToggleExpandDescription = {},
+                    onActivePlaybackProgress = { _, _ -> },
+                    onCreatorClick = {},
+                    onToggleSubscribe = {},
+                    onToggleLike = {},
+                    onToggleDislike = {},
+                    onShareVideo = {},
+                    onToggleSave = {},
+                    onOpenVideoReport = {},
+                    onCommentDraftChange = {},
+                    onClearReplyTarget = {},
+                    onSubmitComment = {},
+                    onReplyComment = {},
+                    onEditComment = { _, _, _ -> },
+                    onDeleteComment = {},
+                    onReportComment = {},
+                    onRelatedVideoClick = {},
+                    onTagClick = { clickedTags += it },
+                    playerSlot = { mod -> Box(modifier = mod.testTag("test_tag_player")) }
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("watch_tag_chip_compose").assertIsDisplayed().performClick()
+        assertEquals(listOf("compose"), clickedTags)
+    }
+
+    @Test
+    fun searchScreenWithInitialQuery_filtersMatchingVideosImmediately() {
+        val taggedVideo = Video(
+            id = "v_tagged",
+            videoId = "v_tagged",
+            uid = "creator_1",
+            ownerUid = "creator_1",
+            creatorName = "Compose Creator",
+            title = "Kotlin Multiplatform Deep Dive",
+            videoUrl = "https://res.cloudinary.com/novacloud/video/upload/kmp.mp4",
+            category = "Tech",
+            tags = listOf("#compose", "media3")
+        )
+        val unrelatedVideo = Video(
+            id = "v_other",
+            videoId = "v_other",
+            uid = "creator_2",
+            ownerUid = "creator_2",
+            creatorName = "Music Channel",
+            title = "Acoustic Guitar Session",
+            videoUrl = "https://res.cloudinary.com/novacloud/video/upload/music.mp4",
+            category = "Music",
+            tags = listOf("guitar")
+        )
+
+        composeRule.setContent {
+            View1onTheme(darkTheme = false) {
+                SearchScreen(
+                    allVideos = listOf(taggedVideo, unrelatedVideo),
+                    allChannels = emptyList(),
+                    recentSearches = emptyList(),
+                    initialQuery = "#compose",
+                    onBack = {},
+                    onSearchExecuted = {},
+                    onClearHistory = {},
+                    onVideoClick = {},
+                    onCreatorClick = {}
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Kotlin Multiplatform Deep Dive").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("video_card_v_other").fetchSemanticsNodes().size)
     }
 }
