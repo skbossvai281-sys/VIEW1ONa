@@ -32,6 +32,12 @@ abstract class FirestoreEmulatorTestBase {
 
     @Before
     open fun setUpFirebase() {
+        val reachable = isEmulatorReachable()
+        org.junit.Assume.assumeTrue(
+            "Firebase Firestore Emulator (port $FIRESTORE_PORT) must be running for FirestoreEmulatorTestBase",
+            reachable
+        )
+
         val context = ApplicationProvider.getApplicationContext<Context>()
         val resId = context.resources.getIdentifier("firestore_database_id", "string", context.packageName)
         databaseId = if (resId != 0) {
@@ -41,7 +47,7 @@ abstract class FirestoreEmulatorTestBase {
         }
 
         val app = if (FirebaseApp.getApps(context).isEmpty()) {
-            val newApp = FirebaseApp.initializeApp(
+            FirebaseApp.initializeApp(
                 context,
                 FirebaseOptions.Builder()
                     .setApplicationId("com.view1on")
@@ -49,26 +55,42 @@ abstract class FirestoreEmulatorTestBase {
                     .setApiKey("fake-api-key-for-emulator")
                     .build()
             )
-            val newFirestore = FirebaseFirestore.getInstance(newApp, databaseId)
-            newFirestore.useEmulator(EMULATOR_HOST, FIRESTORE_PORT)
-            newFirestore.firestoreSettings = FirebaseFirestoreSettings.Builder()
-                .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
-                .build()
-
-            val newAuth = FirebaseAuth.getInstance(newApp)
-            newAuth.useEmulator(EMULATOR_HOST, AUTH_PORT)
-            newApp
         } else {
             FirebaseApp.getInstance()
         }
 
-        firestore = FirebaseFirestore.getInstance(app, databaseId)
-        auth = FirebaseAuth.getInstance(app)
+        firestore = FirebaseFirestore.getInstance(app, databaseId).apply {
+            runCatching {
+                useEmulator(EMULATOR_HOST, FIRESTORE_PORT)
+                firestoreSettings = FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(MemoryCacheSettings.newBuilder().build())
+                    .build()
+            }
+        }
+
+        auth = FirebaseAuth.getInstance(app).apply {
+            runCatching {
+                useEmulator(EMULATOR_HOST, AUTH_PORT)
+            }
+        }
+    }
+
+    private fun isEmulatorReachable(): Boolean {
+        return try {
+            java.net.Socket().use { socket ->
+                socket.connect(java.net.InetSocketAddress(EMULATOR_HOST, FIRESTORE_PORT), 1500)
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     @After
     open fun tearDownFirebase() {
-        auth.signOut()
+        if (::auth.isInitialized) {
+            auth.signOut()
+        }
     }
 
     protected suspend fun signInTestUser(email: String): String = withContext(Dispatchers.IO) {

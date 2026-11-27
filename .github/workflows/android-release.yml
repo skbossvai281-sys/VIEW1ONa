@@ -63,8 +63,18 @@ jobs:
             SDKMANAGER=$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
             if [ -n "$SDKMANAGER" ]; then
               yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36.1" "build-tools;36.0.0" || echo "::warning::sdkmanager could not verify/update Android 36.1 platform"
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0" || echo "::warning::sdkmanager could not verify/update Android 36/36.1 platform"
             fi
+          fi
+
+      - name: Pre-cache Robolectric Android 16 (API 36) Framework Jar
+        run: |
+          ROBO_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
+          mkdir -p "$ROBO_DIR"
+          if [ ! -s "$ROBO_DIR/android-all-instrumented-16-robolectric-13921718-i7.jar" ]; then
+            echo "Pre-caching Robolectric Android 16 instrumented jar..."
+            curl -fSL -o "$ROBO_DIR/android-all-instrumented-16-robolectric-13921718-i7.jar" \
+              "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar"
           fi
 
       - name: Verify version sync & security hygiene

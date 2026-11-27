@@ -89,9 +89,20 @@ jobs:
             SDKMANAGER=$(command -v sdkmanager || find "$SDK_ROOT/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
             if [ -n "$SDKMANAGER" ]; then
               yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
-              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36.1" "build-tools;36.0.0" || echo "::warning::sdkmanager could not verify/update Android 36.1 platform"
+              "$SDKMANAGER" --sdk_root="$SDK_ROOT" "platforms;android-36" "platforms;android-36.1" "build-tools;36.0.0" || echo "::warning::sdkmanager could not verify/update Android 36/36.1 platform"
             fi
           fi
+
+      - name: Pre-cache Robolectric Android 16 (API 36) Framework Jar
+        run: |
+          ROBO_DIR="$HOME/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
+          mkdir -p "$ROBO_DIR"
+          if [ ! -s "$ROBO_DIR/android-all-instrumented-16-robolectric-13921718-i7.jar" ]; then
+            echo "Pre-caching Robolectric Android 16 instrumented jar..."
+            curl -fSL -o "$ROBO_DIR/android-all-instrumented-16-robolectric-13921718-i7.jar" \
+              "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar"
+          fi
+          ls -lh "$ROBO_DIR"
 
       - name: Install Firebase CLI & Rules Unit Testing
         run: |
@@ -118,6 +129,7 @@ jobs:
           firebase --version
           nohup firebase emulators:start --only auth,firestore --project demo-no-project </dev/null > firebase-emulators.log 2>&1 &
           EMULATOR_PID=$!
+          disown -a 2>/dev/null || true
           echo "EMULATOR_PID=$EMULATOR_PID" >> "$GITHUB_ENV"
           node -e '
             const net = require("node:net");
@@ -177,12 +189,47 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           export FIRESTORE_EMULATOR_HOST="127.0.0.1:8085"
           export FIREBASE_AUTH_EMULATOR_HOST="127.0.0.1:9099"
+          # Keep emulator alive if it stopped between steps
+          node -e '
+            const net = require("node:net");
+            const check = (port) => new Promise((resolve) => {
+              const s = net.connect({ host: "127.0.0.1", port }, () => { s.destroy(); resolve(true); });
+              s.on("error", () => { s.destroy(); resolve(false); });
+            });
+            Promise.all([check(8085), check(9099)]).then(([fs, auth]) => {
+              if (!fs || !auth) process.exit(2);
+              console.log("Verified Firebase Emulators ALIVE on 8085 & 9099 for Android tests");
+            });
+          ' || {
+            echo "Restarting Firebase Emulators for Android Unit Tests..."
+            nohup firebase emulators:start --only auth,firestore --project demo-no-project </dev/null >> firebase-emulators.log 2>&1 &
+            disown -a 2>/dev/null || true
+            sleep 4
+          }
           set +e
-          gradle :app:testDebugUnitTest -Dorg.gradle.java.home="$JAVA_HOME" --no-configuration-cache --console=plain --stacktrace
+          gradle :app:testDebugUnitTest --no-configuration-cache --console=plain --stacktrace
           EXIT_CODE=$?
           set -e
           echo "exit_code=$EXIT_CODE" >> "$GITHUB_OUTPUT"
           exit "$EXIT_CODE"
+
+      - name: Print Android Unit Test Failure Diagnostics on Failure
+        if: ${{ steps.android_tests.outcome != 'success' }}
+        run: |
+          echo "=== FAILED ANDROID UNIT TESTS ==="
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const dir = "app/build/test-results/testDebugUnitTest";
+            if (!fs.existsSync(dir)) { console.log("No test-results dir found"); process.exit(0); }
+            for (const f of fs.readdirSync(dir).filter(x => x.endsWith(".xml"))) {
+              const xml = fs.readFileSync(path.join(dir, f), "utf8");
+              if (xml.includes("<failure") || xml.includes("<error")) {
+                console.log(`\n=================== ${f} ===================`);
+                console.log(xml);
+              }
+            }
+          ' || true
 
       - name: Stop Firebase Emulators
         if: always()

@@ -71,10 +71,13 @@ android {
       isIncludeAndroidResources = true
       all { testTask ->
         val cachedSdkDir = file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
-        val userSdkJar = file("${System.getProperty("user.home")}/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar")
-        if (cachedSdkDir.exists() && !userSdkJar.exists()) {
+        val userSdkDir = file("${System.getProperty("user.home")}/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
+        if (cachedSdkDir.exists()) {
           testTask.systemProperty("robolectric.offline", "true")
           testTask.systemProperty("robolectric.dependency.dir", cachedSdkDir.absolutePath)
+        } else if (userSdkDir.exists() && file("${userSdkDir.absolutePath}/android-all-instrumented-16-robolectric-13921718-i7.jar").exists()) {
+          testTask.systemProperty("robolectric.offline", "true")
+          testTask.systemProperty("robolectric.dependency.dir", userSdkDir.absolutePath)
         }
       }
     }
@@ -164,9 +167,13 @@ dependencies {
 }
 
 tasks.withType<Test> {
-  failFast = true
+  failFast = false
   timeout.set(Duration.ofMinutes(10))
   testLogging {
     events("passed", "failed", "skipped")
+    showExceptions = true
+    showCauses = true
+    showStackTraces = true
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
   }
 }
