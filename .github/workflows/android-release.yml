@@ -98,7 +98,11 @@ jobs:
           fi
 
       - name: Run Android unit tests before packaging
-        run: gradle :app:testDebugUnitTest --no-configuration-cache
+        run: |
+          gradle :app:testDebugUnitTest \
+            -Drobolectric.dependency.dir="$HOME/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7" \
+            -Drobolectric.offline=true \
+            --no-configuration-cache
 
       - name: Build Debug APK
         if: ${{ inputs.build_type != 'release_apk_and_aab' }}

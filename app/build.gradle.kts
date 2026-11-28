@@ -70,14 +70,19 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all { testTask ->
-        val cachedSdkDir = file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
-        val userSdkDir = file("${System.getProperty("user.home")}/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
-        if (cachedSdkDir.exists()) {
+        val explicitDir = System.getProperty("robolectric.dependency.dir")
+        val possibleDirs = listOfNotNull(
+          explicitDir?.let { file(it) },
+          file("/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"),
+          file("${System.getProperty("user.home")}/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"),
+          file("${rootDir}/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7")
+        )
+        val validDir = possibleDirs.firstOrNull { dir ->
+          dir.exists() && file("${dir.absolutePath}/android-all-instrumented-16-robolectric-13921718-i7.jar").exists()
+        }
+        if (validDir != null) {
           testTask.systemProperty("robolectric.offline", "true")
-          testTask.systemProperty("robolectric.dependency.dir", cachedSdkDir.absolutePath)
-        } else if (userSdkDir.exists() && file("${userSdkDir.absolutePath}/android-all-instrumented-16-robolectric-13921718-i7.jar").exists()) {
-          testTask.systemProperty("robolectric.offline", "true")
-          testTask.systemProperty("robolectric.dependency.dir", userSdkDir.absolutePath)
+          testTask.systemProperty("robolectric.dependency.dir", validDir.absolutePath)
         }
       }
     }
